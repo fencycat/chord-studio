@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#161B2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>조성 판별기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chivo:ital,wght@0,300;0,400;0,600;0,800;0,900&family=Chivo+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ground:#161B2E;
+  --panel:#1E2438;
+  --panel-2:#252C43;
+  --rule:#333C5A;
+  --ink:#E6E9F2;
+  --ink-dim:#8590AC;
+  --major:#E8B04B;
+  --minor:#7FA8E8;
+  --warn:#D97C6A;
+  --r-sm:4px;
+  --r-md:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--ground);
+  color:var(--ink);
+  font-family:'Chivo',system-ui,-apple-system,sans-serif;
+  font-weight:400;
+  line-height:1.55;
+  font-size:15px;
+  padding-bottom:56px;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:660px;margin:0 auto;padding:0 18px}
+
+/* ---------- readout ---------- */
+.readout{
+  position:sticky;top:0;z-index:40;
+  background:rgba(22,27,46,.94);
+  backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--rule);
+}
+.readout .wrap{display:flex;align-items:baseline;gap:14px;padding-top:14px;padding-bottom:14px;min-height:70px}
+#keyName{
+  font-size:clamp(28px,8vw,40px);
+  font-weight:900;
+  letter-spacing:-.035em;
+  line-height:1;
+  color:var(--ink-dim);
+  white-space:nowrap;
+}
+#keyName.major{color:var(--major)}
+#keyName.minor{color:var(--minor)}
+#keyKo{font-size:14px;color:var(--ink-dim);letter-spacing:-.01em}
+#confidence{
+  margin-left:auto;text-align:right;
+  font-family:'Chivo Mono',ui-monospace,monospace;
+  font-size:11px;color:var(--ink-dim);line-height:1.35;
+  white-space:nowrap;
+}
+
+/* ---------- sections ---------- */
+section{padding-top:26px}
+h2{
+  font-size:12px;font-weight:600;letter-spacing:.01em;
+  color:var(--ink-dim);margin-bottom:10px;
+}
+.hint{font-size:12.5px;color:var(--ink-dim);line-height:1.5;margin-top:9px}
+.hint code{font-family:'Chivo Mono',monospace;color:var(--ink);background:var(--panel-2);padding:1px 4px;border-radius:3px;font-size:11.5px}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:2px;background:var(--panel);padding:3px;border-radius:var(--r-md);margin-bottom:14px}
+.tabs button{
+  flex:1;appearance:none;border:0;background:transparent;
+  color:var(--ink-dim);font-family:inherit;font-size:12.5px;font-weight:600;
+  padding:8px 2px;border-radius:var(--r-sm);cursor:pointer;
+  transition:background .12s,color .12s;
+}
+.tabs button[aria-selected="true"]{background:var(--panel-2);color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--major);outline-offset:1px}
+.panel[hidden]{display:none}
+
+/* ---------- text input ---------- */
+textarea{
+  width:100%;min-height:104px;resize:vertical;
+  background:var(--panel);border:1px solid var(--rule);border-radius:var(--r-md);
+  color:var(--ink);font-family:'Chivo Mono',monospace;font-size:14px;line-height:1.7;
+  padding:12px 13px;
+}
+textarea:focus{outline:none;border-color:var(--major)}
+textarea::placeholder{color:#4E5877}
+
+.seg{display:inline-flex;gap:2px;background:var(--panel);padding:3px;border-radius:var(--r-sm);margin-bottom:10px}
+.seg button{
+  appearance:none;border:0;background:transparent;color:var(--ink-dim);
+  font-family:inherit;font-size:12px;font-weight:600;padding:5px 13px;
+  border-radius:3px;cursor:pointer;
+}
+.seg button[aria-pressed="true"]{background:var(--panel-2);color:var(--ink)}
+.seg button:focus-visible{outline:2px solid var(--major);outline-offset:1px}
+
+/* ---------- keyboard ---------- */
+.kb{position:relative;height:150px;user-select:none;-webkit-user-select:none;touch-action:manipulation;margin-bottom:12px}
+.wkey,.bkey{position:absolute;top:0;border:0;cursor:pointer;font-family:'Chivo Mono',monospace;font-size:10px;padding:0 0 8px;display:flex;align-items:flex-end;justify-content:center}
+.wkey{height:150px;background:#E9ECF4;border-radius:0 0 4px 4px;box-shadow:inset -1px 0 0 #A9B0C6;color:#6D7590}
+.bkey{height:94px;background:#20263B;color:#8590AC;border-radius:0 0 3px 3px;z-index:2;box-shadow:inset 0 0 0 1px #3D4661}
+.wkey.lit{background:var(--major);color:#2A2008}
+.bkey.lit{background:var(--major);color:#2A2008;box-shadow:none}
+.wkey:focus-visible,.bkey:focus-visible{outline:2px solid var(--minor);outline-offset:-2px}
+
+.chips{display:flex;flex-wrap:wrap;gap:5px;min-height:30px;align-content:flex-start}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;
+  background:var(--panel-2);border:1px solid var(--rule);border-radius:20px;
+  padding:3px 6px 3px 11px;font-family:'Chivo Mono',monospace;font-size:12px;
+}
+.chip button{appearance:none;border:0;background:transparent;color:var(--ink-dim);cursor:pointer;font-size:14px;line-height:1;padding:2px 4px;border-radius:50%}
+.chip button:hover{color:var(--warn)}
+.chips .empty{color:#4E5877;font-size:12.5px;padding-top:4px}
+
+/* ---------- file drop ---------- */
+.drop{
+  border:1px dashed var(--rule);border-radius:var(--r-md);
+  padding:24px 18px;text-align:center;background:var(--panel);
+  transition:border-color .15s,background .15s;
+}
+.drop.over{border-color:var(--major);background:var(--panel-2)}
+.drop p{font-size:13px;color:var(--ink-dim);margin-bottom:12px}
+.btn{
+  appearance:none;border:1px solid var(--rule);background:var(--panel-2);
+  color:var(--ink);font-family:inherit;font-size:13px;font-weight:600;
+  padding:8px 18px;border-radius:var(--r-sm);cursor:pointer;
+}
+.btn:hover{border-color:var(--ink-dim)}
+.btn:focus-visible{outline:2px solid var(--major);outline-offset:2px}
+.btn.ghost{background:transparent;color:var(--ink-dim);font-weight:400}
+.filemeta{font-family:'Chivo Mono',monospace;font-size:11.5px;color:var(--ink-dim);margin-top:12px;line-height:1.6}
+.filemeta.err{color:var(--warn)}
+.bar{height:3px;background:var(--panel-2);border-radius:2px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:var(--major);transition:width .1s linear}
+
+/* ---------- analysis ---------- */
+.plotwrap{display:flex;justify-content:center;padding:4px 0 2px}
+svg{display:block;max-width:100%;height:auto}
+
+.chroma{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-top:16px}
+.chroma div{display:flex;flex-direction:column;justify-content:flex-end;height:56px}
+.chroma i{display:block;background:var(--rule);border-radius:2px 2px 0 0;min-height:2px;transition:height .18s}
+.chroma i.dia{background:var(--major)}
+.chroma i.dia.min{background:var(--minor)}
+.chroma span{
+  font-family:'Chivo Mono',monospace;font-size:9.5px;color:var(--ink-dim);
+  text-align:center;padding-top:4px;
+}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{
+  text-align:left;font-size:11px;font-weight:600;color:var(--ink-dim);
+  padding-bottom:7px;border-bottom:1px solid var(--rule);
+}
+th:last-child,td:last-child{text-align:right}
+td{padding:7px 0;border-bottom:1px solid rgba(51,60,90,.45)}
+tr.top td{border-bottom-color:var(--rule)}
+td.k{font-weight:600;letter-spacing:-.01em;width:1%;white-space:nowrap;padding-right:14px}
+tr.major td.k{color:var(--major)}
+tr.minor td.k{color:var(--minor)}
+td.meter{width:100%}
+td.meter i{display:block;height:5px;border-radius:3px;background:var(--rule);min-width:2px}
+tr.major td.meter i{background:var(--major)}
+tr.minor td.meter i{background:var(--minor)}
+tr:not(.top) td.meter i{opacity:.4}
+td.r{font-family:'Chivo Mono',monospace;font-size:12px;color:var(--ink-dim);white-space:nowrap;padding-left:14px}
+tr.top td.r{color:var(--ink)}
+
+.note{
+  margin-top:14px;padding:11px 13px;background:var(--panel);
+  border-left:2px solid var(--minor);border-radius:0 var(--r-sm) var(--r-sm) 0;
+  font-size:12.5px;line-height:1.6;color:var(--ink-dim);
+}
+.note b{color:var(--ink);font-weight:600}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:8px}
+.empty-state{
+  text-align:center;color:#4E5877;font-size:13px;
+  padding:44px 20px;border:1px dashed var(--rule);border-radius:var(--r-md);
+}
+footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--rule);font-size:11.5px;line-height:1.7}
+footer{color:#5F6885}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="readout">
+  <div class="wrap">
+    <div>
+      <div id="keyName">—</div>
+      <div id="keyKo">음을 입력하세요</div>
+    </div>
+    <div id="confidence"></div>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="text">타이핑</button>
+    <button role="tab" aria-selected="false" data-tab="keys">건반</button>
+    <button role="tab" aria-selected="false" data-tab="midi">MIDI</button>
+    <button role="tab" aria-selected="false" data-tab="audio">오디오</button>
+  </div>
+
+  <!-- TEXT -->
+  <div class="panel" id="panel-text">
+    <div class="seg" role="group">
+      <button id="modeNote" aria-pressed="true">음표</button>
+      <button id="modeChord" aria-pressed="false">코드</button>
+    </div>
+    <textarea id="textIn" spellcheck="false" placeholder="C E G B  D F# A"></textarea>
+    <p class="hint" id="textHint">공백, 쉼표, 줄바꿈으로 구분. <code>C#</code> <code>Db</code> <code>F4</code> 모두 인식하고 <code>도레미파솔라시</code>도 돼. 같은 음을 여러 번 쓰면 그만큼 가중치가 올라가.</p>
+  </div>
+
+  <!-- KEYBOARD -->
+  <div class="panel" id="panel-keys" hidden>
+    <div class="kb" id="kb"></div>
+    <div class="chips" id="chips"><span class="empty">건반을 눌러 음을 쌓아. 같은 건반을 여러 번 누르면 가중치가 올라가.</span></div>
+    <div class="controls"><button class="btn ghost" id="kbClear">전체 지우기</button></div>
+  </div>
+
+  <!-- MIDI -->
+  <div class="panel" id="panel-midi" hidden>
+    <div class="drop" id="midiDrop">
+      <p>.mid 또는 .midi 파일을 끌어다 놓거나 선택해</p>
+      <button class="btn" id="midiPick">파일 선택</button>
+      <input type="file" id="midiFile" accept=".mid,.midi,audio/midi" hidden>
+    </div>
+    <div class="filemeta" id="midiMeta"></div>
+    <div class="seg" style="margin-top:12px" role="group">
+      <button id="wDur" aria-pressed="true">길이 가중</button>
+      <button id="wCount" aria-pressed="false">개수 가중</button>
+    </div>
+    <p class="hint">10번 채널(드럼)은 자동으로 빼. 길이 가중은 오래 끄는 음을 중요하게 보고, 개수 가중은 등장 횟수만 세.</p>
+  </div>
+
+  <!-- AUDIO -->
+  <div class="panel" id="panel-audio" hidden>
+    <div class="drop" id="audioDrop">
+      <p>오디오 파일을 끌어다 놓거나 선택해</p>
+      <button class="btn" id="audioPick">파일 선택</button>
+      <input type="file" id="audioFile" accept="audio/*" hidden>
+    </div>
+    <div class="bar" id="audioBar" hidden><i></i></div>
+    <div class="filemeta" id="audioMeta"></div>
+    <p class="hint">앞 3분만 분석해. FFT로 크로마를 추정하는 방식이라 나머지 세 입력보다 정확도가 낮아. 드럼과 왜곡이 강한 믹스에서는 특히 흔들려. 스템이나 건반 트랙만 넣으면 훨씬 잘 맞아.</p>
+  </div>
+</section>
+
+<section id="results">
+  <h2>분석</h2>
+  <div id="emptyState" class="empty-state">아직 입력된 음이 없어</div>
+  <div id="output" hidden>
+    <div class="plotwrap" id="plotwrap"></div>
+    <div class="chroma" id="chromaBars"></div>
+    <div class="note" id="relNote" hidden></div>
+    <table>
+      <thead><tr><th>조성</th><th></th><th>상관계수</th></tr></thead>
+      <tbody id="rank"></tbody>
+    </table>
+    <div class="controls">
+      <button class="btn ghost" id="toggleAll">24개 전부 보기</button>
+      <div class="seg" role="group">
+        <button id="pKK" aria-pressed="true">Krumhansl–Kessler</button>
+        <button id="pTemp" aria-pressed="false">Temperley</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  프로파일 상관법(Krumhansl–Schmuckler)으로 계산해. 같은 구성음을 쓰는 나란한조는 원리상 음 목록만으로 갈리지 않으니, 상위 후보 간 차이가 작을 때는 실제 곡의 시작음과 종지를 같이 봐야 해.
+</footer>
+</main>
+
+<script>
+'use strict';
+
+/* ============ 프로파일 ============ */
+const PROFILES = {
+  kk: {
+    label:'Krumhansl–Kessler',
+    maj:[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
+    min:[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17]
+  },
+  temp: {
+    label:'Temperley',
+    maj:[5.0,2.0,3.5,2.0,4.5,4.0,2.0,4.5,2.0,3.5,1.5,4.0],
+    min:[5.0,2.0,3.5,4.5,2.0,4.0,2.0,4.5,3.5,2.0,1.5,4.0]
+  }
+};
+
+const MAJ_NAMES = ['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const MIN_NAMES = ['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
+const MAJ_KO = ['다','내림라','라','내림마','마','바','올림바','사','내림가','가','내림나','나'];
+const MIN_KO = ['다','올림다','라','내림마','마','바','올림바','사','올림사','가','내림나','나'];
+const PC_LABEL = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+// 5도권 순서 (12시 = C, 시계방향)
+const FIFTHS = [0,7,2,9,4,11,6,1,8,3,10,5];
+const FIFTH_POS = {}; FIFTHS.forEach((pc,i)=>FIFTH_POS[pc]=i);
+
+const MAJ_SET = [0,2,4,5,7,9,11];
+const MIN_SET = [0,2,3,5,7,8,10];
+
+/* ============ 상태 ============ */
+let chroma = new Array(12).fill(0);
+let profileKey = 'kk';
+let showAll = false;
+let sourceLabel = '';
+
+/* ============ 분석 코어 ============ */
+function pearson(a,b){
+  const n=a.length;
+  let ma=0,mb=0;
+  for(let i=0;i<n;i++){ma+=a[i];mb+=b[i];}
+  ma/=n; mb/=n;
+  let num=0,da=0,db=0;
+  for(let i=0;i<n;i++){
+    const x=a[i]-ma, y=b[i]-mb;
+    num+=x*y; da+=x*x; db+=y*y;
+  }
+  if(da===0||db===0) return 0;
+  return num/Math.sqrt(da*db);
+}
+
+function rank(ch, pk){
+  const P = PROFILES[pk];
+  const out = [];
+  for(let t=0;t<12;t++){
+    const pm = new Array(12), pn = new Array(12);
+    for(let i=0;i<12;i++){
+      const d = (i - t + 12) % 12;
+      pm[i] = P.maj[d];
+      pn[i] = P.min[d];
+    }
+    out.push({tonic:t, mode:'major', r:pearson(ch,pm), name:MAJ_NAMES[t]+' major', ko:MAJ_KO[t]+'장조'});
+    out.push({tonic:t, mode:'minor', r:pearson(ch,pn), name:MIN_NAMES[t]+' minor', ko:MIN_KO[t]+'단조'});
+  }
+  out.sort((a,b)=>b.r-a.r);
+  return out;
+}
+
+function relation(a,b){
+  // b가 a에 대해 어떤 관계인지
+  const mA = a.mode==='major';
+  if(mA && b.mode==='minor' && b.tonic===(a.tonic+9)%12) return '나란한조';
+  if(!mA && b.mode==='major' && b.tonic===(a.tonic+3)%12) return '나란한조';
+  if(a.tonic===b.tonic && a.mode!==b.mode) return '같은으뜸음조';
+  if(a.mode===b.mode && b.tonic===(a.tonic+7)%12) return '딸림조';
+  if(a.mode===b.mode && b.tonic===(a.tonic+5)%12) return '버금딸림조';
+  return null;
+}
+
+/* ============ 파싱 ============ */
+const LETTER_PC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+const KO_PC = {'도':0,'레':2,'미':4,'파':5,'솔':7,'라':9,'시':11};
+
+function parseNote(tok){
+  if(!tok) return null;
+  const ko = KO_PC[tok[0]];
+  let pc, rest;
+  if(ko !== undefined){ pc = ko; rest = tok.slice(1); }
+  else {
+    const L = LETTER_PC[tok[0].toUpperCase()];
+    if(L === undefined) return null;
+    pc = L; rest = tok.slice(1);
+  }
+  let i = 0;
+  while(i < rest.length){
+    const c = rest[i];
+    if(c==='#'||c==='♯') { pc++; i++; }
+    else if(c==='b'||c==='B'||c==='♭') { pc--; i++; }
+    else break;
+  }
+  const tail = rest.slice(i);
+  if(tail && !/^-?\d+$/.test(tail)) return null; // 옥타브 숫자만 허용
+  return ((pc % 12) + 12) % 12;
+}
+
+const CHORD_RULES = [
+  [/^$/, [0,4,7]],
+  [/^(maj|major|M|Δ)$/i, [0,4,7]],
+  [/^5$/, [0,7]],
+  [/^(m|min|minor|-)$/, [0,3,7]],
+  [/^(dim7|o7|°7)$/i, [0,3,6,9]],
+  [/^(dim|o|°)$/i, [0,3,6]],
+  [/^(m7b5|min7b5|m7-5|ø|ø7|halfdim)$/i, [0,3,6,10]],
+  [/^(aug|\+)$/i, [0,4,8]],
+  [/^sus2$/i, [0,2,7]],
+  [/^(sus|sus4)$/i, [0,5,7]],
+  [/^(7sus4|7sus)$/i, [0,5,7,10]],
+  [/^(m6|min6|-6)$/, [0,3,7,9]],
+  [/^6$/, [0,4,7,9]],
+  [/^(69|6\/9)$/, [0,4,7,9,2]],
+  [/^(maj7|M7|Δ7|ma7)$/i, [0,4,7,11]],
+  [/^(maj9|M9|Δ9)$/i, [0,4,7,11,2]],
+  [/^(mmaj7|mM7|minmaj7)$/, [0,3,7,11]],
+  [/^(m7|min7|-7)$/, [0,3,7,10]],
+  [/^(m9|min9|-9)$/, [0,3,7,10,2]],
+  [/^(m11|min11|-11)$/, [0,3,7,10,2,5]],
+  [/^(m13|min13|-13)$/, [0,3,7,10,2,9]],
+  [/^(add9|add2)$/i, [0,4,7,2]],
+  [/^(madd9|madd2)$/i, [0,3,7,2]],
+  [/^7b9$/i, [0,4,7,10,1]],
+  [/^(7#9|7\+9)$/i, [0,4,7,10,3]],
+  [/^(7#11|7\+11)$/i, [0,4,7,10,6]],
+  [/^7b5$/i, [0,4,6,10]],
+  [/^(7#5|7\+5|aug7|7aug)$/i, [0,4,8,10]],
+  [/^(13b9)$/i, [0,4,7,10,1,9]],
+  [/^7$/, [0,4,7,10]],
+  [/^9$/, [0,4,7,10,2]],
+  [/^11$/, [0,4,7,10,2,5]],
+  [/^13$/, [0,4,7,10,2,9]]
+];
+
+function parseChord(tok){
+  const m = tok.match(/^([A-Ga-g][#b♯♭]*)(.*)$/);
+  if(!m) return null;
+  const root = parseNote(m[1]);
+  if(root === null) return null;
+  let q = m[2];
+  let bass = null;
+  const slash = q.indexOf('/');
+  if(slash >= 0){
+    const b = parseNote(q.slice(slash+1));
+    if(b !== null) bass = b;
+    q = q.slice(0, slash);
+  }
+  let iv = null;
+  for(const [re, set] of CHORD_RULES){ if(re.test(q)){ iv = set; break; } }
+  if(!iv) iv = /^(m|min|-)/.test(q) ? [0,3,7] : [0,4,7];
+  return {root, iv, bass};
+}
+
+function chromaFromText(text, asChord){
+  const ch = new Array(12).fill(0);
+  const toks = text.split(/[\s,|/\n\r\t;]+/).filter(Boolean);
+  let ok = 0, bad = [];
+  for(const t of toks){
+    if(asChord){
+      const c = parseChord(t);
+      if(!c){ bad.push(t); continue; }
+      ok++;
+      ch[c.root] += 2;                       // 근음 강조
+      for(let i=1;i<c.iv.length;i++) ch[(c.root + c.iv[i]) % 12] += 1;
+      if(c.bass !== null) ch[c.bass] += 1;
+    } else {
+      const pc = parseNote(t);
+      if(pc === null){ bad.push(t); continue; }
+      ok++; ch[pc] += 1;
+    }
+  }
+  return {ch, ok, bad};
+}
+
+/* ============ MIDI 파서 ============ */
+function parseMidi(buffer){
+  const dv = new DataView(buffer);
+  let p = 0;
+  const u8 = () => dv.getUint8(p++);
+  const u16 = () => { const v = dv.getUint16(p); p += 2; return v; };
+  const u32 = () => { const v = dv.getUint32(p); p += 4; return v; };
+  const tag = () => { let s=''; for(let i=0;i<4;i++) s += String.fromCharCode(u8()); return s; };
+  const vlq = () => { let v=0,b; do { b=u8(); v=(v<<7)|(b&0x7f); } while(b&0x80); return v; };
+
+  if(tag() !== 'MThd') throw new Error('MIDI 헤더를 찾을 수 없어');
+  const hlen = u32();
+  const format = u16(), ntrk = u16(), div = u16();
+  p += hlen - 6;
+
+  const notes = [];
+  let tracks = 0;
+  for(let t = 0; t < ntrk && p + 8 <= dv.byteLength; t++){
+    const id = tag(), len = u32();
+    const end = Math.min(p + len, dv.byteLength);
+    if(id !== 'MTrk'){ p = end; continue; }
+    tracks++;
+    let tick = 0, running = 0;
+    const open = new Map();
+    while(p < end){
+      tick += vlq();
+      if(p >= end) break;
+      let st = u8();
+      if(st < 0x80){ p--; st = running; }
+      else if(st < 0xF0) running = st;
+      if(st === 0xFF){ u8(); const l = vlq(); p += l; running = 0; continue; }
+      if(st === 0xF0 || st === 0xF7){ const l = vlq(); p += l; running = 0; continue; }
+      const type = st & 0xF0, chn = st & 0x0F;
+      if(type === 0x90 || type === 0x80){
+        const note = u8(), vel = u8();
+        if(chn === 9) continue;              // 드럼 채널 제외
+        const k = chn * 128 + note;
+        if(type === 0x90 && vel > 0){
+          if(!open.has(k)) open.set(k, []);
+          open.get(k).push(tick);
+        } else {
+          const arr = open.get(k);
+          if(arr && arr.length){
+            const s = arr.shift();
+            notes.push({ pc: note % 12, dur: Math.max(1, tick - s) });
+          }
+        }
+      }
+      else if(type === 0xA0 || type === 0xB0 || type === 0xE0) p += 2;
+      else if(type === 0xC0 || type === 0xD0) p += 1;
+    }
+    p = end;
+  }
+  return { notes, format, tracks, div };
+}
+
+function chromaFromMidi(notes, byDuration){
+  const ch = new Array(12).fill(0);
+  for(const n of notes) ch[n.pc] += byDuration ? n.dur : 1;
+  return ch;
+}
+
+/* ============ 오디오 → 크로마 ============ */
+function fft(re, im){
+  const n = re.length;
+  for(let i=1, j=0; i<n; i++){
+    let bit = n >> 1;
+    for(; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if(i < j){
+      let tr = re[i]; re[i] = re[j]; re[j] = tr;
+      let ti = im[i]; im[i] = im[j]; im[j] = ti;
+    }
+  }
+  for(let len = 2; len <= n; len <<= 1){
+    const ang = -2 * Math.PI / len;
+    const wr = Math.cos(ang), wi = Math.sin(ang);
+    const half = len >> 1;
+    for(let i = 0; i < n; i += len){
+      let cr = 1, ci = 0;
+      for(let k = 0; k < half; k++){
+        const a = i + k, b = a + half;
+        const vr = re[b]*cr - im[b]*ci;
+        const vi = re[b]*ci + im[b]*cr;
+        re[b] = re[a] - vr; im[b] = im[a] - vi;
+        re[a] += vr;        im[a] += vi;
+        const nr = cr*wr - ci*wi;
+        ci = cr*wi + ci*wr; cr = nr;
+      }
+    }
+  }
+}
+
+async function chromaFromAudio(arrayBuffer, onProgress){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ac = new AC();
+  let buf;
+  try { buf = await ac.decodeAudioData(arrayBuffer); }
+  finally { if(ac.close) ac.close(); }
+
+  const MAXSEC = 180;
+  const dur = Math.min(buf.duration, MAXSEC);
+  const TARGET = 22050;
+  let data, sr;
+  try {
+    const off = new OfflineAudioContext(1, Math.ceil(dur * TARGET), TARGET);
+    const src = off.createBufferSource();
+    src.buffer = buf;
+    src.connect(off.destination);
+    src.start(0, 0, dur);
+    const out = await off.startRendering();
+    data = out.getChannelData(0);
+    sr = TARGET;
+  } catch(e){
+    // 리샘플링 실패 시 원본을 모노로 합쳐서 사용
+    sr = buf.sampleRate;
+    const len = Math.floor(dur * sr);
+    data = new Float32Array(len);
+    for(let c = 0; c < buf.numberOfChannels; c++){
+      const d = buf.getChannelData(c);
+      for(let i = 0; i < len; i++) data[i] += d[i] / buf.numberOfChannels;
+    }
+  }
+
+  const N = 8192, HOP = 4096;
+  const win = new Float32Array(N);
+  for(let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+
+  const fMin = 65, fMax = Math.min(4200, sr / 2 - 50);
+  const kMin = Math.max(2, Math.floor(fMin * N / sr));
+  const kMax = Math.min(N / 2 - 2, Math.ceil(fMax * N / sr));
+
+  const ch = new Array(12).fill(0);
+  const re = new Float32Array(N), im = new Float32Array(N);
+  const mag = new Float32Array(N / 2 + 1);
+  let frames = 0, step = 0;
+
+  for(let s = 0; s + N <= data.length; s += HOP){
+    for(let i = 0; i < N; i++){ re[i] = data[s + i] * win[i]; im[i] = 0; }
+    fft(re, im);
+    for(let k = kMin - 1; k <= kMax + 1; k++) mag[k] = Math.hypot(re[k], im[k]);
+
+    const local = new Array(12).fill(0);
+    let sum = 0;
+    for(let k = kMin; k <= kMax; k++){
+      const m = mag[k];
+      if(m <= mag[k-1] || m < mag[k+1]) continue;   // 스펙트럼 피크만
+      const f = k * sr / N;
+      const midi = 69 + 12 * Math.log2(f / 440);
+      const near = Math.round(midi);
+      if(Math.abs(midi - near) > 0.4) continue;     // 반음 중심에서 먼 성분 제외
+      const pc = ((near % 12) + 12) % 12;
+      local[pc] += m; sum += m;
+    }
+    if(sum > 1e-9){
+      for(let i = 0; i < 12; i++) ch[i] += local[i] / sum;  // 프레임별 정규화
+      frames++;
+    }
+    if((++step & 31) === 0 && onProgress){
+      onProgress(Math.min(1, s / Math.max(1, data.length - N)));
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+  if(onProgress) onProgress(1);
+  if(!frames) throw new Error('분석할 수 있는 음정 성분을 찾지 못했어');
+  return { ch, seconds: dur, truncated: buf.duration > MAXSEC };
+}
+
+/* ============ 렌더 ============ */
+const $ = id => document.getElementById(id);
+const keyNameEl = $('keyName'), keyKoEl = $('keyKo'), confEl = $('confidence');
+
+function setChroma(ch, label){
+  chroma = ch.slice();
+  sourceLabel = label || '';
+  render();
+}
+
+function render(){
+  const sum = chroma.reduce((a,b) => a + b, 0);
+  const distinct = chroma.filter(v => v > 0).length;
+
+  if(sum <= 0){
+    keyNameEl.textContent = '—';
+    keyNameEl.className = '';
+    keyKoEl.textContent = '음을 입력하세요';
+    confEl.textContent = '';
+    $('emptyState').hidden = false;
+    $('output').hidden = true;
+    return;
+  }
+
+  const rs = rank(chroma, profileKey);
+  const top = rs[0], second = rs[1];
+  const gap = top.r - second.r;
+
+  keyNameEl.textContent = top.name;
+  keyNameEl.className = top.mode;
+  keyKoEl.textContent = top.ko;
+
+  let conf;
+  if(distinct < 3) conf = '음이 너무 적음';
+  else if(gap >= 0.10) conf = '뚜렷함';
+  else if(gap >= 0.04) conf = '보통';
+  else conf = '애매함';
+  confEl.innerHTML = conf + '<br>r = ' + top.r.toFixed(3) + '  Δ' + gap.toFixed(3);
+
+  $('emptyState').hidden = true;
+  $('output').hidden = false;
+
+  drawPlot(top);
+  drawChroma(top);
+  drawRank(rs);
+
+  const rel = relation(top, second);
+  const note = $('relNote');
+  if(distinct < 4){
+    note.hidden = false;
+    note.innerHTML = '입력된 음이 <b>' + distinct + '종류</b>뿐이야. 이 정도면 어떤 조성이든 상관계수가 비슷하게 나와서 결과를 신뢰하기 어려워.';
+  } else if(rel && gap < 0.06){
+    note.hidden = false;
+    note.innerHTML = '<b>' + second.name + '</b>(' + second.ko + ')이 ' + rel + '로 바짝 붙어 있어 (Δ' + gap.toFixed(3) + '). ' +
+      (rel === '나란한조'
+        ? '두 조성은 구성음이 같아서 음 목록만으로는 갈리지 않아. 곡의 시작 화음과 마지막 화음을 보고 직접 판단해.'
+        : '어느 쪽인지는 종지와 이끔음 처리로 갈려.');
+  } else {
+    note.hidden = true;
+  }
+}
+
+function drawPlot(top){
+  const S = 300, C = S/2, R = 108, LR = 132;
+  const max = Math.max(...chroma) || 1;
+  const accent = top.mode === 'major' ? 'var(--major)' : 'var(--minor)';
+  const set = top.mode === 'major' ? MAJ_SET : MIN_SET;
+  const dia = new Set(set.map(d => (top.tonic + d) % 12));
+
+  // 온음계 구간 (5도권상에서 연속)
+  const startPos = top.mode === 'major'
+    ? (FIFTH_POS[top.tonic] + 11) % 12
+    : (FIFTH_POS[top.tonic] + 8) % 12;
+
+  const ang = i => (i * 30 - 90) * Math.PI / 180;
+  const px = (i, r) => (C + r * Math.cos(ang(i))).toFixed(2);
+  const py = (i, r) => (C + r * Math.sin(ang(i))).toFixed(2);
+
+  // 온음계 섹터 (7칸, 각 칸 중심 ±15°)
+  const a0 = ang(startPos - 0.5), a1 = ang(startPos + 6.5);
+  const RO = 124, RI = 116;
+  const sector =
+    'M ' + (C + RO*Math.cos(a0)) + ' ' + (C + RO*Math.sin(a0)) +
+    ' A ' + RO + ' ' + RO + ' 0 0 1 ' + (C + RO*Math.cos(a1)) + ' ' + (C + RO*Math.sin(a1)) +
+    ' L ' + (C + RI*Math.cos(a1)) + ' ' + (C + RI*Math.sin(a1)) +
+    ' A ' + RI + ' ' + RI + ' 0 0 0 ' + (C + RI*Math.cos(a0)) + ' ' + (C + RI*Math.sin(a0)) + ' Z';
+
+  let spokes = '', labels = '', poly = [];
+  for(let i = 0; i < 12; i++){
+    const pc = FIFTHS[i];
+    const r = R * (chroma[pc] / max);
+    poly.push(px(i, r) + ',' + py(i, r));
+    spokes += '<line x1="' + C + '" y1="' + C + '" x2="' + px(i,R) + '" y2="' + py(i,R) +
+              '" stroke="var(--rule)" stroke-width="1" opacity=".5"/>';
+    const isD = dia.has(pc);
+    labels += '<text x="' + px(i, LR) + '" y="' + py(i, LR) + '" text-anchor="middle" ' +
+      'dominant-baseline="central" font-family="Chivo Mono, monospace" font-size="11" ' +
+      'fill="' + (isD ? accent : 'var(--ink-dim)') + '" opacity="' + (isD ? 1 : .55) + '">' +
+      PC_LABEL[pc] + '</text>';
+  }
+
+  $('plotwrap').innerHTML =
+    '<svg viewBox="0 0 ' + S + ' ' + S + '" width="' + S + '" height="' + S + '" role="img" ' +
+    'aria-label="5도권 위의 음 분포">' +
+      '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="none" stroke="var(--rule)" stroke-width="1" opacity=".55"/>' +
+      '<circle cx="' + C + '" cy="' + C + '" r="' + (R*0.5) + '" fill="none" stroke="var(--rule)" stroke-width="1" opacity=".3"/>' +
+      spokes +
+      '<path d="' + sector + '" fill="' + accent + '" opacity=".22"/>' +
+      '<polygon points="' + poly.join(' ') + '" fill="' + accent + '" fill-opacity=".28" ' +
+        'stroke="' + accent + '" stroke-width="1.8" stroke-linejoin="round"/>' +
+      labels +
+    '</svg>';
+}
+
+function drawChroma(top){
+  const max = Math.max(...chroma) || 1;
+  const set = top.mode === 'major' ? MAJ_SET : MIN_SET;
+  const dia = new Set(set.map(d => (top.tonic + d) % 12));
+  let h = '';
+  for(let pc = 0; pc < 12; pc++){
+    const pct = Math.round(100 * chroma[pc] / max);
+    const cls = 'dia' + (top.mode === 'minor' ? ' min' : '');
+    h += '<div><i class="' + (dia.has(pc) ? cls : '') + '" style="height:' + pct + '%"></i>' +
+         '<span>' + PC_LABEL[pc] + '</span></div>';
+  }
+  $('chromaBars').innerHTML = h;
+}
+
+function drawRank(rs){
+  const list = showAll ? rs : rs.slice(0, 6);
+  const lo = Math.min(...rs.map(x => x.r)), hi = Math.max(...rs.map(x => x.r));
+  const span = (hi - lo) || 1;
+  let h = '';
+  list.forEach((k, i) => {
+    const w = Math.max(2, Math.round(100 * (k.r - lo) / span));
+    h += '<tr class="' + k.mode + (i === 0 ? ' top' : '') + '">' +
+      '<td class="k">' + k.name + '</td>' +
+      '<td class="meter"><i style="width:' + w + '%"></i></td>' +
+      '<td class="r">' + (k.r >= 0 ? ' ' : '') + k.r.toFixed(3) + '</td></tr>';
+  });
+  $('rank').innerHTML = h;
+  $('toggleAll').textContent = showAll ? '상위 6개만 보기' : '24개 전부 보기';
+}
+
+/* ============ 입력: 탭 ============ */
+document.querySelectorAll('.tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    ['text','keys','midi','audio'].forEach(n => { $('panel-' + n).hidden = (n !== btn.dataset.tab); });
+  });
+});
+
+/* ============ 입력: 타이핑 ============ */
+let chordMode = false;
+function runText(){
+  const {ch, ok, bad} = chromaFromText($('textIn').value, chordMode);
+  setChroma(ok ? ch : new Array(12).fill(0), 'text');
+  const hint = $('textHint');
+  if(bad.length){
+    hint.innerHTML = '<span style="color:var(--warn)">인식 못한 토큰: ' +
+      bad.slice(0,6).map(t => '<code>' + t.replace(/[<>&]/g,'') + '</code>').join(' ') +
+      (bad.length > 6 ? ' 외 ' + (bad.length-6) + '개' : '') + '</span>';
+  } else {
+    hint.innerHTML = chordMode
+      ? '<code>Cmaj7</code> <code>Am</code> <code>G7</code> <code>F#m7b5</code> <code>D/F#</code> 같은 표기를 읽어. 근음에 2배 가중을 줘.'
+      : '공백, 쉼표, 줄바꿈으로 구분. <code>C#</code> <code>Db</code> <code>F4</code> 모두 인식하고 <code>도레미파솔라시</code>도 돼. 같은 음을 여러 번 쓰면 그만큼 가중치가 올라가.';
+  }
+}
+$('textIn').addEventListener('input', runText);
+$('modeNote').addEventListener('click', () => {
+  chordMode = false;
+  $('modeNote').setAttribute('aria-pressed','true');
+  $('modeChord').setAttribute('aria-pressed','false');
+  $('textIn').placeholder = 'C E G B  D F# A';
+  runText();
+});
+$('modeChord').addEventListener('click', () => {
+  chordMode = true;
+  $('modeChord').setAttribute('aria-pressed','true');
+  $('modeNote').setAttribute('aria-pressed','false');
+  $('textIn').placeholder = 'Am  F  C  G';
+  runText();
+});
+
+/* ============ 입력: 건반 ============ */
+const WHITE = [0,2,4,5,7,9,11];
+const BLACK_AFTER = {0:1, 1:3, 3:6, 4:8, 5:10};
+let seq = [];
+
+(function buildKeyboard(){
+  const kb = $('kb');
+  const nW = 14, wPct = 100 / nW, bPct = wPct * 0.62;
+  let h = '';
+  for(let o = 0; o < 2; o++){
+    for(let i = 0; i < 7; i++){
+      const gi = o * 7 + i, pc = WHITE[i];
+      h += '<button class="wkey" data-pc="' + pc + '" style="left:' + (gi * wPct) + '%;width:' + wPct + '%">' +
+           PC_LABEL[pc] + (o ? '' : '') + '</button>';
+    }
+  }
+  for(let o = 0; o < 2; o++){
+    for(const i in BLACK_AFTER){
+      const gi = o * 7 + Number(i), pc = BLACK_AFTER[i];
+      const left = (gi + 1) * wPct - bPct / 2;
+      h += '<button class="bkey" data-pc="' + pc + '" style="left:' + left + '%;width:' + bPct + '%">' +
+           PC_LABEL[pc] + '</button>';
+    }
+  }
+  kb.innerHTML = h;
+  kb.addEventListener('click', e => {
+    const b = e.target.closest('[data-pc]');
+    if(!b) return;
+    seq.push(Number(b.dataset.pc));
+    b.classList.add('lit');
+    setTimeout(() => b.classList.remove('lit'), 160);
+    syncKeys();
+  });
+})();
+
+function syncKeys(){
+  const chips = $('chips');
+  if(!seq.length){
+    chips.innerHTML = '<span class="empty">건반을 눌러 음을 쌓아. 같은 건반을 여러 번 누르면 가중치가 올라가.</span>';
+  } else {
+    chips.innerHTML = seq.map((pc, i) =>
+      '<span class="chip">' + PC_LABEL[pc] +
+      '<button data-i="' + i + '" aria-label="삭제">×</button></span>').join('');
+  }
+  const ch = new Array(12).fill(0);
+  seq.forEach(pc => ch[pc]++);
+  setChroma(ch, 'keys');
+}
+$('chips').addEventListener('click', e => {
+  const b = e.target.closest('button[data-i]');
+  if(!b) return;
+  seq.splice(Number(b.dataset.i), 1);
+  syncKeys();
+});
+$('kbClear').addEventListener('click', () => { seq = []; syncKeys(); });
+
+/* ============ 입력: MIDI ============ */
+let midiNotes = null, byDuration = true;
+
+function applyMidi(){
+  if(!midiNotes) return;
+  setChroma(chromaFromMidi(midiNotes, byDuration), 'midi');
+}
+function loadMidi(file){
+  const meta = $('midiMeta');
+  meta.className = 'filemeta';
+  meta.textContent = '읽는 중…';
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const r = parseMidi(fr.result);
+      if(!r.notes.length) throw new Error('음표를 찾지 못했어 (드럼 트랙만 있는 파일일 수 있어)');
+      midiNotes = r.notes;
+      meta.textContent = file.name + '\nformat ' + r.format + ' · 트랙 ' + r.tracks + ' · 음표 ' + r.notes.length + '개';
+      meta.style.whiteSpace = 'pre-line';
+      applyMidi();
+    } catch(err){
+      midiNotes = null;
+      meta.className = 'filemeta err';
+      meta.textContent = '읽을 수 없어: ' + err.message;
+      setChroma(new Array(12).fill(0), '');
+    }
+  };
+  fr.onerror = () => { meta.className = 'filemeta err'; meta.textContent = '파일을 읽지 못했어'; };
+  fr.readAsArrayBuffer(file);
+}
+$('midiPick').addEventListener('click', () => $('midiFile').click());
+$('midiFile').addEventListener('change', e => { if(e.target.files[0]) loadMidi(e.target.files[0]); });
+$('wDur').addEventListener('click', () => {
+  byDuration = true;
+  $('wDur').setAttribute('aria-pressed','true'); $('wCount').setAttribute('aria-pressed','false');
+  applyMidi();
+});
+$('wCount').addEventListener('click', () => {
+  byDuration = false;
+  $('wCount').setAttribute('aria-pressed','true'); $('wDur').setAttribute('aria-pressed','false');
+  applyMidi();
+});
+
+/* ============ 입력: 오디오 ============ */
+async function loadAudio(file){
+  const meta = $('audioMeta'), bar = $('audioBar');
+  meta.className = 'filemeta';
+  meta.style.whiteSpace = 'pre-line';
+  meta.textContent = '디코딩 중…';
+  bar.hidden = false;
+  bar.firstElementChild.style.width = '0%';
+  try {
+    const ab = await file.arrayBuffer();
+    const res = await chromaFromAudio(ab, p => { bar.firstElementChild.style.width = (p*100).toFixed(0) + '%'; });
+    setChroma(res.ch, 'audio');
+    meta.textContent = file.name + '\n' + res.seconds.toFixed(1) + '초 분석' + (res.truncated ? ' (앞 3분만)' : '');
+  } catch(err){
+    meta.className = 'filemeta err';
+    meta.textContent = '분석 실패: ' + (err && err.message ? err.message : '지원하지 않는 형식일 수 있어');
+    setChroma(new Array(12).fill(0), '');
+  } finally {
+    setTimeout(() => { bar.hidden = true; }, 400);
+  }
+}
+$('audioPick').addEventListener('click', () => $('audioFile').click());
+$('audioFile').addEventListener('change', e => { if(e.target.files[0]) loadAudio(e.target.files[0]); });
+
+/* 드래그 앤 드롭 */
+[['midiDrop', loadMidi], ['audioDrop', loadAudio]].forEach(([id, fn]) => {
+  const el = $(id);
+  ['dragenter','dragover'].forEach(ev => el.addEventListener(ev, e => {
+    e.preventDefault(); el.classList.add('over');
+  }));
+  ['dragleave','drop'].forEach(ev => el.addEventListener(ev, e => {
+    e.preventDefault(); el.classList.remove('over');
+  }));
+  el.addEventListener('drop', e => { if(e.dataTransfer.files[0]) fn(e.dataTransfer.files[0]); });
+});
+
+/* ============ 결과 컨트롤 ============ */
+$('toggleAll').addEventListener('click', () => { showAll = !showAll; render(); });
+$('pKK').addEventListener('click', () => {
+  profileKey = 'kk';
+  $('pKK').setAttribute('aria-pressed','true'); $('pTemp').setAttribute('aria-pressed','false');
+  render();
+});
+$('pTemp').addEventListener('click', () => {
+  profileKey = 'temp';
+  $('pTemp').setAttribute('aria-pressed','true'); $('pKK').setAttribute('aria-pressed','false');
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
